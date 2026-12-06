@@ -281,7 +281,7 @@ async def on_guild_join(guild):
 
 @bot.command(name="testpartita")
 @commands.guild_only()
-@commands.has_permissions(administrator=True)
+@commands.has_permissions(manage_channels=True)
 async def test_partita(ctx):
 
     channel, _ = await ottieni_o_crea_canale(ctx.guild)
