@@ -1,337 +1,131 @@
 
-import json
-import os
-from datetime import datetime, timezone
-from threading import Thread
-
-import discord
-from discord.ext import commands
-from flask import Flask
-
-
-# ==================================================
-# SERVER WEB PER RENDER
-# ==================================================
-
-app = Flask("")
-
-
-@app.route("/")
-def home():
-    return "Call of War Bot è ONLINE!"
-
-
-def run_web_server():
-    port = int(os.environ.get("PORT", 8080))
-    app.run(
-        host="0.0.0.0",
-        port=port,
-        debug=False,
-        use_reloader=False
-    )
-
-
-Thread(target=run_web_server, daemon=True).start()
-
-
-# ==================================================
-# CONFIGURAZIONE
-# ==================================================
-
-DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
-
-CHANNEL_NAME = "nuove-partite-aperte"
-DATABASE_FILE = "partite_pubblicate.json"
-
-
-# ==================================================
-# DISCORD BOT
-# ==================================================
-
-intents = discord.Intents.default()
-intents.message_content = True
-
-bot = commands.Bot(
-    command_prefix="!",
-    intents=intents
-)
-
-
-# ==================================================
-# GESTIONE DATABASE
-# ==================================================
-
-def carica_partite_pubblicate():
-    """Carica gli ID delle partite già pubblicate."""
-
-    if not os.path.exists(DATABASE_FILE):
-        return {}
-
-    try:
-        with open(DATABASE_FILE, "r", encoding="utf-8") as file:
-            data = json.load(file)
-
-            return data if isinstance(data, dict) else {}
-
-    except Exception as e:
-        print(f"Errore caricamento database: {e}")
-        return {}
-
-
-def salva_partite_pubblicate(data):
-    """Salva gli ID delle partite pubblicate."""
-
-    try:
-        with open(DATABASE_FILE, "w", encoding="utf-8") as file:
-            json.dump(
-                data,
-                file,
-                indent=4,
-                ensure_ascii=False
-            )
-
-    except Exception as e:
-        print(f"Errore salvataggio database: {e}")
-
-
-# ==================================================
-# CREAZIONE CANALE DISCORD
-# ==================================================
-
-async def ottieni_o_crea_canale(guild):
-
-    channel = discord.utils.get(
-        guild.text_channels,
-        name=CHANNEL_NAME
-    )
-
-    if channel:
-        return channel, False
-
-    channel = await guild.create_text_channel(
-        CHANNEL_NAME,
-        topic="Notifiche automatiche delle nuove partite di Call of War."
-    )
-
-    await channel.send(
-        "🌍 **CALL OF WAR | MONITORAGGIO PARTITE**\n\n"
-        "Questo canale è dedicato alle nuove partite disponibili "
-        "nella versione italiana di Call of War.\n\n"
-        "Qui verranno pubblicate le nuove partite individuate dal bot."
-    )
-
-    print(
-        f"Creato il canale #{CHANNEL_NAME} "
-        f"nel server {guild.name}"
-    )
-
-    return channel, True
-
-
-# ==================================================
-# CREAZIONE MESSAGGIO PARTITA
-# ==================================================
-
-def crea_embed_partita(partita, test=False):
-
-    embed = discord.Embed(
-        title=(
-            "🧪 TEST - Nuova partita disponibile"
-            if test
-            else "🆕 Nuova partita disponibile!"
-        ),
-        description=partita.get(
-            "scenario",
-            "Nuova partita Call of War"
-        ),
-        color=discord.Color.blurple(),
-        timestamp=datetime.now(timezone.utc)
-    )
-
-    embed.add_field(
-        name="🆔 ID partita",
-        value=f"`{partita.get('id', 'N/D')}`",
-        inline=True
-    )
-
-    if partita.get("giocatori"):
-        embed.add_field(
-            name="👥 Giocatori",
-            value=str(partita["giocatori"]),
-            inline=True
-        )
-
-    if partita.get("posti_liberi"):
-        embed.add_field(
-            name="📌 Posti liberi",
-            value=str(partita["posti_liberi"]),
-            inline=True
-        )
-
-    if partita.get("velocita"):
-        embed.add_field(
-            name="⚡ Velocità",
-            value=str(partita["velocita"]),
-            inline=True
-        )
-
-    embed.add_field(
-        name="🔎 Come partecipare",
-        value=(
-            "Apri Call of War → Giochi → Nuovi giochi\n"
-            "Cerca la partita utilizzando il suo ID."
-        ),
-        inline=False
-    )
-
-    embed.set_footer(
-        text="Call of War • Versione italiana"
-    )
-
-    return embed
-
-
-# ==================================================
-# PUBBLICAZIONE NUOVA PARTITA
-# ==================================================
-
-async def pubblica_nuova_partita(guild, partita):
-    """
-    Pubblica una nuova partita.
-    Non pubblica nuovamente un ID già registrato
-    per lo stesso server Discord.
-    """
-
-    game_id = str(partita.get("id", "")).strip()
-
-    if not game_id:
-        print("Errore: ID partita mancante.")
-        return False
-
-    database = carica_partite_pubblicate()
-
-    guild_id = str(guild.id)
-
-    ids_pubblicati = database.get(guild_id, [])
-
-    if not isinstance(ids_pubblicati, list):
-        ids_pubblicati = []
-
-    if game_id in ids_pubblicati:
-        print(f"Partita {game_id} già pubblicata.")
-        return False
-
-    channel, _ = await ottieni_o_crea_canale(guild)
-
-    embed = crea_embed_partita(partita)
-
-    await channel.send(embed=embed)
-
-    ids_pubblicati.append(game_id)
-
-    database[guild_id] = ids_pubblicati
-
-    salva_partite_pubblicate(database)
-
-    print(f"Nuova partita pubblicata: {game_id}")
-
-    return True
-
-
-# ==================================================
+    
+  
+                except (discord.Forbidden, discord.HTTPException):
+                    # Non segno l'ID come visto: al prossimo giro il bot riproverà.
+                    logger.exception("Invio della partita %s non riuscito.", partita["id"])
+                    continue
+            else:
+                logger.info(
+                    "Nuova partita %s rilevata ma senza posti liberi: nessuna notifica.",
+                    partita["id"],
+                )
+
+            seen_ids.add(partita["id"])
+            changed = True
+
+        record["seen_ids"] = sorted(seen_ids)
+        record["last_scan_at"] = datetime.now(timezone.utc).isoformat()
+
+    if changed:
+        salva_database(database)
+    elif database.get("guilds"):
+        # Salva anche l'orario dell'ultima scansione, se il JSON è cambiato.
+        salva_database(database)
+
+
+@controlla_nuove_partite.before_loop
+async def prima_della_scansione():
+    await bot.wait_until_ready()
+
+
+# ============================================================
 # EVENTI DISCORD
-# ==================================================
+# ============================================================
 
 @bot.event
 async def on_ready():
-
-    print("=" * 45)
-    print("CALL OF WAR BOT")
-    print(f"Connesso come: {bot.user}")
-    print(f"Server collegati: {len(bot.guilds)}")
-    print("=" * 45)
+    logger.info("Connesso a Discord come %s.", bot.user)
+    logger.info("Server collegati: %s", len(bot.guilds))
 
     for guild in bot.guilds:
-
         try:
             await ottieni_o_crea_canale(guild)
-
-        except discord.Forbidden:
-            print(
-                f"Permessi insufficienti nel server {guild.name}"
+        except (discord.Forbidden, discord.HTTPException):
+            logger.exception(
+                "Impossibile preparare #%s in %s. Il bot deve poter vedere il server e creare canali.",
+                CHANNEL_NAME,
+                guild.name,
             )
 
-        except Exception as e:
-            print(f"Errore inizializzazione server: {e}")
+    if not controlla_nuove_partite.is_running():
+        controlla_nuove_partite.start()
 
 
 @bot.event
 async def on_guild_join(guild):
-
     try:
         await ottieni_o_crea_canale(guild)
+    except Exception:
+        logger.exception("Errore durante la creazione del canale nel server %s.", guild.name)
 
-    except Exception as e:
-        print(f"Errore creazione canale: {e}")
 
-
-# ==================================================
-# COMANDO DI TEST
-# ==================================================
+# ============================================================
+# COMANDI
+# ============================================================
 
 @bot.command(name="testpartita")
 @commands.guild_only()
-@commands.has_permissions(manage_channels=True)
+@commands.cooldown(1, 30, commands.BucketType.guild)
 async def test_partita(ctx):
+    """Invia una notifica di prova. Non richiede permessi speciali all'utente."""
 
-    channel, _ = await ottieni_o_crea_canale(ctx.guild)
+    try:
+        channel = await ottieni_o_crea_canale(ctx.guild)
+        partita_test = {
+            "id": "12345678",
+            "scenario": "Clash of Nations [x1]",
+            "game_day": 1,
+            "start_date": "07-12-2026 20:00:00 (esempio)",
+            "open_slots": 22,
+            "average_power": 0,
+            "url": "https://kr-cowstats.com/games_list",
+        }
 
-    partita_test = {
-        "id": "1234567",
-        "scenario": "Mondo in guerra",
-        "giocatori": "12/100",
-        "posti_liberi": "88",
-        "velocita": "4x"
-    }
+        await channel.send(embed=crea_embed_partita(partita_test, test=True))
+        await ctx.reply("✅ Messaggio di test inviato.", mention_author=False)
 
-    embed = crea_embed_partita(
-        partita_test,
-        test=True
-    )
+    except discord.Forbidden:
+        await ctx.reply(
+            "❌ Il bot non ha i permessi per scrivere nel canale. "
+            "Concedigli **Visualizzare canali**, **Inviare messaggi** e **Incorpora link**.",
+            mention_author=False,
+        )
+    except discord.HTTPException:
+        logger.exception("Errore Discord durante il comando testpartita.")
+        await ctx.reply("❌ Discord non ha accettato il messaggio di test.", mention_author=False)
 
-    await channel.send(embed=embed)
+
+@bot.command(name="stato")
+@commands.guild_only()
+async def stato(ctx):
+    database = carica_database()
+    record = database.get("guilds", {}).get(str(ctx.guild.id), {})
+    count = len(record.get("seen_ids", [])) if isinstance(record, dict) else 0
+    status_text = "attivo" if controlla_nuove_partite.is_running() else "non attivo"
 
     await ctx.reply(
-        "✅ Messaggio di test inviato nel canale delle nuove partite.",
-        mention_author=False
+        f"🤖 Monitor: **{status_text}**\n"
+        f"⏱️ Intervallo: **{POLL_INTERVAL // 60} minuti**\n"
+        f"🇮🇹 ID italiani già registrati: **{count}**\n"
+        f"🔎 Fonte: [CoW Stats Portal]({SOURCE_URL})",
+        mention_author=False,
     )
 
 
 @bot.event
 async def on_command_error(ctx, error):
-
-    if isinstance(error, commands.MissingPermissions):
-        await ctx.send(
-            "❌ Non hai i permessi per utilizzare questo comando."
+    if isinstance(error, commands.CommandNotFound):
+        return
+    if isinstance(error, commands.NoPrivateMessage):
+        return
+    if isinstance(error, commands.CommandOnCooldown):
+        await ctx.reply(
+            f"⏳ Riprova tra {error.retry_after:.0f} secondi.",
+            mention_author=False,
         )
-
-    elif isinstance(error, commands.NoPrivateMessage):
         return
 
-    elif not isinstance(error, commands.CommandNotFound):
-        print(f"Errore comando: {error}")
+    logger.error("Errore comando %s: %s", getattr(ctx.command, "name", "sconosciuto"), error)
 
 
-# ==================================================
-# AVVIO
-# ==================================================
-
-if __name__ == "__main__":
-
-    if DISCORD_TOKEN:
-        bot.run(DISCORD_TOKEN)
-
-    else:
-        print(
-            "ERRORE: Variabile DISCORD_TOKEN non trovata!"
-        )
