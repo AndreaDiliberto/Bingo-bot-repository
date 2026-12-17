@@ -1,4 +1,3 @@
-import hmac
 import json
 import math
 import os
@@ -22,7 +21,6 @@ import matplotlib.pyplot as plt
 # Configurazione
 # ---------------------------------------------------------------------------
 DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
-BOT_API_TOKEN = os.getenv("BOT_API_TOKEN", "")
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL", "")
 STATS_FILE = Path(os.getenv("STATS_FILE", "stats.json"))
 STATE_FILE = Path(os.getenv("STATE_FILE", "bot_state.json"))
@@ -231,14 +229,6 @@ def invia_messaggio_discord(contenuto: str):
         raise RuntimeError(f"Webhook Discord non raggiungibile: {exc.reason}") from exc
 
 
-def richiesta_autorizzata():
-    if not BOT_API_TOKEN:
-        return False
-    authorization = request.headers.get("Authorization", "")
-    expected = f"Bearer {BOT_API_TOKEN}"
-    return hmac.compare_digest(authorization, expected)
-
-
 def errore_api(messaggio: str, codice: int):
     return jsonify({"error": messaggio}), codice
 
@@ -255,9 +245,6 @@ def health():
 
 @app.route("/api/new-game", methods=["POST"])
 def nuova_partita():
-    if not richiesta_autorizzata():
-        return errore_api("Richiesta non autorizzata o BOT_API_TOKEN non configurato.", 401)
-
     dati = request.get_json(silent=True) or {}
     try:
         minimo = int(dati.get("min"))
@@ -349,9 +336,6 @@ def nuova_partita():
 
 @app.route("/api/game-finished", methods=["POST"])
 def partita_terminata():
-    if not richiesta_autorizzata():
-        return errore_api("Richiesta non autorizzata o BOT_API_TOKEN non configurato.", 401)
-
     dati = request.get_json(silent=True) or {}
     game_id = str(dati.get("game_id", "")).strip()
     try:
@@ -592,8 +576,6 @@ if __name__ == "__main__":
 
     if not DISCORD_TOKEN:
         print("ERRORE: la variabile DISCORD_TOKEN non è stata trovata su Render!")
-    elif not BOT_API_TOKEN:
-        print("ATTENZIONE: BOT_API_TOKEN mancante; le API delle partite rifiuteranno le richieste.")
     elif not DISCORD_WEBHOOK_URL:
         print("ATTENZIONE: DISCORD_WEBHOOK_URL mancante; non sarà possibile pubblicare gli avvisi.")
 
